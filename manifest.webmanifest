@@ -1,0 +1,19 @@
+{
+  "name": "GasTenerife",
+  "short_name": "GasTenerife",
+  "description": "Precios de carburante en Tenerife, con mapa, histórico y calculadora.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#071016",
+  "theme_color": "#071016",
+  "lang": "es",
+  "icons": [
+    {
+      "src": "assets/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

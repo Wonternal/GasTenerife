@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <script>
+    try {
+      var saved = JSON.parse(localStorage.getItem("gastenerife-prefs-v1") || "{}").theme;
+      if (saved === "light" || saved === "dark") document.documentElement.dataset.theme = saved;
+    } catch (error) {}
+  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>GasTenerife · Precios de gasolina en Tenerife</title>
+  <meta name="description" content="Mapa y observatorio de los precios de carburante en Tenerife: gasolina, diésel, histórico, comparación y cálculo de ahorro. Datos oficiales del Ministerio.">
+  <meta name="theme-color" content="#071016">
+  <meta property="og:title" content="GasTenerife · Gasolina en Tenerife">
+  <meta property="og:description" content="Dónde está el litro más barato ahora mismo, con mapa, histórico y calculadora.">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="es_ES">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://sedeaplicaciones.minetur.gob.es">
+  <link rel="preconnect" href="https://basemaps.cartocdn.com">
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,650&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body data-view="mapa">
+  <a class="skip" href="#lista">Saltar al listado</a>
+  <div class="app">
+    <header class="topbar" id="topbar">
+      <a class="brand" href="#mapa" data-nav="mapa">
+        <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="#ff8a3d"/><path fill="#2a1408" d="M16 6.2c2.7 3.6 6.2 6.4 6.2 10.4a6.2 6.2 0 1 1-12.4 0c0-4 3.5-6.8 6.2-10.4Z"/></svg>
+        <span><strong>GasTenerife</strong><small>Tenerife</small></span>
+      </a>
+      <nav class="nav" aria-label="Secciones">
+        <button type="button" data-nav="mapa" aria-current="page">Mapa</button>
+        <button type="button" data-nav="analisis">Análisis</button>
+        <button type="button" data-nav="ahorro">Ahorro</button>
+        <button type="button" data-nav="guardadas">Guardadas <span class="badge" data-badge hidden>0</span></button>
+      </nav>
+      <div class="fuels" id="fuels" role="group" aria-label="Carburante"></div>
+      <div class="top-actions">
+        <p class="status" id="status">Cargando precios…</p>
+        <button type="button" class="icon-btn" id="refresh" data-act="refresh" aria-label="Actualizar precios">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M19 12a7 7 0 1 1-2-4.9M19 5v5h-5"/></svg>
+        </button>
+        <button type="button" class="icon-btn" id="theme" data-act="theme" aria-label="Cambiar tema">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3.2a8.8 8.8 0 1 0 8.8 8.8A7 7 0 0 1 12 3.2Z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="stage" id="contenido">
+      <div id="map" class="map-host" role="application" aria-label="Mapa de gasolineras de Tenerife"></div>
+
+      <aside class="dock" id="dock">
+        <div class="dock-tools">
+          <label class="search">
+            <span>Buscar</span>
+            <input id="search" type="search" placeholder="Adeje, DISA, Ofra…" autocomplete="off">
+          </label>
+          <div class="sortbar" role="group" aria-label="Ordenar">
+            <button type="button" data-act="sort" data-sort="precio" aria-pressed="true">Precio</button>
+            <button type="button" data-act="sort" data-sort="distancia" aria-pressed="false">Cerca</button>
+            <button type="button" data-act="sort" data-sort="nombre" aria-pressed="false">Nombre</button>
+          </div>
+        </div>
+        <details class="filters" id="filters">
+          <summary>Filtros</summary>
+          <div class="filter-grid">
+            <label>Zona
+              <select id="zone">
+                <option value="todas">Toda la isla</option>
+                <option value="metro">Área metropolitana</option>
+                <option value="norte">Norte</option>
+                <option value="sur">Sur</option>
+                <option value="este">Este</option>
+              </select>
+            </label>
+            <label>Municipio
+              <select id="muni"><option value="todas">Todos los municipios</option></select>
+            </label>
+            <label>Enseña
+              <select id="brand"><option value="todas">Todas las enseñas</option></select>
+            </label>
+            <label class="check"><input id="only24" type="checkbox"> Solo 24 horas</label>
+            <label class="check"><input id="onlyOpen" type="checkbox"> Abiertas ahora</label>
+            <label class="range">Precio máximo <strong id="cap-label">Sin tope de precio</strong>
+              <input id="cap" type="range" min="0" max="1" step="1" value="1">
+            </label>
+            <label>Ubicación
+              <select id="place">
+                <option value="">Situarme en…</option>
+                <option value="gps">Mi ubicación GPS</option>
+                <option value="sc">Santa Cruz (ejemplo)</option>
+                <option value="lag">La Laguna (ejemplo)</option>
+                <option value="pdc">Puerto de la Cruz (ejemplo)</option>
+                <option value="crist">Los Cristianos (ejemplo)</option>
+                <option value="adeje">Costa Adeje (ejemplo)</option>
+                <option value="clear">Quitar ubicación</option>
+              </select>
+            </label>
+            <div class="filter-actions">
+              <button type="button" data-act="fit">Encuadrar</button>
+              <button type="button" data-act="clear">Limpiar</button>
+              <button type="button" data-act="export">CSV</button>
+            </div>
+          </div>
+        </details>
+        <div id="kpis" class="kpis"></div>
+        <div id="legend"></div>
+        <p id="list-meta" class="list-meta" aria-live="polite"></p>
+        <div id="lista" class="list" tabindex="-1"></div>
+      </aside>
+
+      <aside id="drawer" class="drawer" hidden></aside>
+
+      <section id="sheet-analisis" class="sheet" hidden>
+        <div class="page" id="analysis"></div>
+      </section>
+
+      <section id="sheet-ahorro" class="sheet" hidden>
+        <div class="page">
+          <header class="page-head">
+            <p class="kicker">Calculadora</p>
+            <h2>Cuánto cambia el depósito</h2>
+            <p class="lede">Compara el litro más barato de la lista con la media, con la más cara o con una estación concreta. El kilometraje traduce ese ahorro a un mes y a un año.</p>
+          </header>
+          <div class="calc-layout">
+            <form id="calc-form" class="card calc-form">
+              <label>Litros del depósito <strong id="liters-out">50 L</strong>
+                <input id="liters" type="range" min="15" max="90" step="1" value="50">
+              </label>
+              <label>Kilómetros por semana <strong id="km-out">200 km</strong>
+                <input id="km" type="range" min="0" max="800" step="10" value="200">
+              </label>
+              <label>Consumo (L/100 km)
+                <input id="consumption" type="number" min="2" max="20" step="0.1" value="6.8">
+              </label>
+              <label>Comparar contra
+                <select id="calc-ref">
+                  <option value="media">La media de la lista</option>
+                  <option value="cara">La más cara de la lista</option>
+                  <option value="estacion">Una estación concreta</option>
+                </select>
+              </label>
+              <label id="calc-station-label" hidden>Estación
+                <select id="calc-station"></select>
+              </label>
+              <p class="note">Los filtros del mapa también acotan esta lista. El carburante es el que está elegido arriba.</p>
+            </form>
+            <div id="calc-out" class="calc-out"></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="sheet-favoritos" class="sheet" hidden>
+        <div class="page">
+          <header class="page-head">
+            <p class="kicker">Vigilancia</p>
+            <h2>Estaciones guardadas</h2>
+            <p class="lede">El precio queda anotado en este navegador. Cuando vuelvas, verás si ha bajado o subido desde ese momento.</p>
+          </header>
+          <div id="fav-root"></div>
+        </div>
+      </section>
+
+      <div id="compare" class="compare" hidden></div>
+    </main>
+
+    <nav class="tabbar" aria-label="Secciones">
+      <button type="button" data-nav="mapa" aria-current="page">Mapa</button>
+      <button type="button" data-nav="analisis">Análisis</button>
+      <button type="button" data-nav="ahorro">Ahorro</button>
+      <button type="button" data-nav="guardadas">Guardadas <span class="badge" data-badge hidden>0</span></button>
+    </nav>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <div class="boot" id="boot">
+    <div class="boot-card">
+      <svg class="mark lg" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="#ff8a3d"/><path fill="#2a1408" d="M16 6.2c2.7 3.6 6.2 6.4 6.2 10.4a6.2 6.2 0 1 1-12.4 0c0-4 3.5-6.8 6.2-10.4Z"/></svg>
+      <h1>GasTenerife</h1>
+      <p id="boot-msg">Consultando el registro oficial de precios…</p>
+      <div class="gauge" aria-hidden="true"><span></span></div>
+    </div>
+  </div>
+  <noscript><p class="noscript">GasTenerife necesita JavaScript para leer los precios y pintar el mapa.</p></noscript>
+  <script src="vendor/leaflet/leaflet.js"></script>
+  <script src="vendor/leaflet/leaflet.markercluster.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
