@@ -11,12 +11,14 @@ export function createMap(container, { onSelect }) {
   if (!window.L?.markerClusterGroup) {
     throw new Error("Leaflet no está disponible");
   }
+  const phoneQuery = window.matchMedia("(max-width: 1040px)");
   const map = L.map(container, {
     zoomControl: false,
     minZoom: 9,
     maxZoom: 17,
     maxBounds: L.latLngBounds([27.55, -17.45], [28.95, -15.65]),
     maxBoundsViscosity: 0.65,
+    tapTolerance: 20,
   });
   const tiles = {
     dark: L.layerGroup([
@@ -36,7 +38,14 @@ export function createMap(container, { onSelect }) {
   };
   let theme = document.documentElement.dataset.theme === "light" ? "light" : "dark";
   tiles[theme].addTo(map);
-  L.control.zoom({ position: "bottomleft" }).addTo(map);
+  const zoom = L.control.zoom({ position: phoneQuery.matches ? "topright" : "bottomleft" });
+  zoom.addTo(map);
+  const onPhoneChange = () => {
+    zoom.setPosition(phoneQuery.matches ? "topright" : "bottomleft");
+    map.invalidateSize();
+  };
+  if (phoneQuery.addEventListener) phoneQuery.addEventListener("change", onPhoneChange);
+  else phoneQuery.addListener(onPhoneChange);
 
   let min = 0;
   let max = 1;
@@ -47,7 +56,7 @@ export function createMap(container, { onSelect }) {
 
   const cluster = L.markerClusterGroup({
     showCoverageOnHover: false,
-    maxClusterRadius: 46,
+    maxClusterRadius: window.matchMedia("(pointer: coarse)").matches ? 58 : 46,
     disableClusteringAtZoom: 13,
     spiderfyOnMaxZoom: true,
     iconCreateFunction: (group) => {
@@ -69,8 +78,9 @@ export function createMap(container, { onSelect }) {
   let userLayer = null;
 
   function circleStyle(price, selected, cheap) {
+    const base = window.matchMedia("(pointer: coarse)").matches ? 11 : 6.5;
     return {
-      radius: selected ? 11 : cheap ? 8 : 6.5,
+      radius: selected ? base + 4 : cheap ? base + 2 : base,
       color: theme === "light" ? "#1c2430" : "#f7fbfc",
       weight: selected ? 2.5 : 1.2,
       fillColor: colorForPrice(price, min, max),
@@ -87,8 +97,8 @@ export function createMap(container, { onSelect }) {
       const icon = L.divIcon({
         className: "price-pin-wrap",
         html: `<div class="price-pin"><b>${index + 1}</b><span>${formatPriceShort(price)}</span></div>`,
-        iconSize: [92, 30],
-        iconAnchor: [46, 34],
+        iconSize: [96, 36],
+        iconAnchor: [48, 40],
       });
       const marker = L.marker([station.lat, station.lng], { icon, zIndexOffset: 1200, keyboard: false });
       marker.on("click", () => onSelect(id));
@@ -138,10 +148,26 @@ export function createMap(container, { onSelect }) {
   }
 
   function padding() {
-    const wide = window.innerWidth > 900;
+    const wide = window.innerWidth > 1040;
+    if (wide) {
+      return {
+        paddingTopLeft: L.point(460, 108),
+        paddingBottomRight: L.point(48, 48),
+      };
+    }
+    const mapH = container.clientHeight || 400;
+    const drawer = document.getElementById("drawer");
+    const dock = document.getElementById("dock");
+    let cover = 0;
+    if (document.body.classList.contains("detail-open") && drawer && !drawer.hidden) {
+      cover = drawer.getBoundingClientRect().height;
+    } else if (dock) {
+      cover = dock.getBoundingClientRect().height;
+    }
+    cover = Math.min(Math.max(cover, 0), Math.max(0, mapH - 96));
     return {
-      paddingTopLeft: L.point(wide ? 460 : 24, wide ? 108 : 86),
-      paddingBottomRight: L.point(wide ? 48 : 24, wide ? 48 : 36),
+      paddingTopLeft: L.point(28, 16),
+      paddingBottomRight: L.point(56, cover + 12),
     };
   }
 
@@ -172,7 +198,8 @@ export function createMap(container, { onSelect }) {
       const marker = markers.get(id);
       if (!marker) return;
       const zoom = Math.max(map.getZoom(), 14);
-      map.setView(marker.getLatLng(), zoom, { animate: true });
+      const pad = padding();
+      map.fitBounds(marker.getLatLng().toBounds(120), { ...pad, maxZoom: zoom, animate: true });
     },
     setUser(pos) {
       if (userLayer) {
@@ -206,7 +233,7 @@ export function createMap(container, { onSelect }) {
         return;
       }
       if (stations.length === 1) {
-        map.setView([stations[0].lat, stations[0].lng], 14, { animate: true });
+        map.fitBounds(L.latLng(stations[0].lat, stations[0].lng).toBounds(400), { ...pad, maxZoom: 15, animate: true });
         return;
       }
       const bounds = L.latLngBounds(stations.map((station) => [station.lat, station.lng]));

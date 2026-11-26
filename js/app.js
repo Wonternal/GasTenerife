@@ -71,6 +71,7 @@ let didFit = false;
 let toastTimer = 0;
 let analysisSig = "";
 let posSig = "";
+let sheetDrag = false;
 const $ = (id) => document.getElementById(id);
 
 const els = {};
@@ -273,6 +274,14 @@ function updateChromeState() {
     button.setAttribute("aria-current", button.dataset.nav === state.view ? "page" : "false");
   });
   document.body.dataset.view = state.view;
+  const locate = document.querySelector("[data-act='locate']");
+  if (locate) {
+    const on = Boolean(state.pos);
+    locate.setAttribute("aria-pressed", String(on));
+    locate.setAttribute("aria-label", on ? "Quitar ubicación" : "Usar mi ubicación");
+    const label = locate.querySelector("span");
+    if (label) label.textContent = on ? state.pos.label || "Ubicación activa" : "Mi ubicación";
+  }
   els.sheetAnalisis.hidden = state.view !== "analisis";
   els.sheetAhorro.hidden = state.view !== "ahorro";
   els.sheetFavoritos.hidden = state.view !== "guardadas";
@@ -520,9 +529,10 @@ function renderAll({ focus = false } = {}) {
   syncMap(model);
   writeHash();
   syncTopSpace();
+  syncSheet();
   if (focus && state.selectedId) {
     mapApi?.focus(state.selectedId);
-    els.lista.querySelector("[aria-current='true']")?.scrollIntoView({ block: "nearest" });
+    revealListSelection();
   }
 }
 
@@ -800,8 +810,135 @@ function onClick(event) {
   else if (act === "fit") mapApi?.fit(currentModel().filtered.length ? currentModel().filtered : state.stations);
   else if (act === "refresh") refresh();
   else if (act === "theme") toggleTheme();
+  else if (act === "locate") {
+    if (state.pos) setPos(null);
+    else locateGps();
+  }
   else if (act === "export") exportCsv();
   else if (act === "watch-reset") resetWatch(target.dataset.id);
+}
+
+function phoneLayout() {
+  return window.matchMedia("(max-width: 1040px)").matches;
+}
+
+function peekNatural() {
+  const handle = document.getElementById("sheet-handle");
+  const tools = document.querySelector(".dock-tools");
+  const dock = document.getElementById("dock");
+  const style = dock ? getComputedStyle(dock) : null;
+  const pad = style ? parseFloat(style.paddingTop) + parseFloat(style.paddingBottom) : 20;
+  const gap = style ? parseFloat(style.rowGap) || 0 : 8;
+  const border = style ? (parseFloat(style.borderTopWidth) || 0) + (parseFloat(style.borderBottomWidth) || 0) : 0;
+  return Math.ceil((handle?.offsetHeight || 32) + (tools?.offsetHeight || 140) + pad + gap + border);
+}
+
+function syncSheet(mode) {
+  if (sheetDrag) return;
+  const root = document.documentElement;
+  if (!phoneLayout()) {
+    root.style.setProperty("--sheet", "0px");
+    return;
+  }
+  const stage = document.getElementById("contenido");
+  const stageH = stage?.clientHeight || 0;
+  if (!stageH) return;
+  const next = mode || document.body.dataset.sheet || "mid";
+  if (!document.body.classList.contains("detail-open")) document.body.dataset.sheet = next;
+  const full = Math.max(160, stageH - 8);
+  const peek = Math.min(peekNatural(), Math.round(stageH * 0.5));
+  const mid = Math.min(full, Math.max(peek + 8, Math.round(stageH * (stageH < 500 ? 0.74 : 0.64))));
+  const height = document.body.classList.contains("detail-open")
+    ? Math.max(0, stageH - 96)
+    : next === "peek"
+      ? peek
+      : next === "full"
+        ? full
+        : mid;
+  const px = `${Math.round(height)}px`;
+  if (root.style.getPropertyValue("--sheet").trim() === px) return;
+  root.style.setProperty("--sheet", px);
+}
+
+function revealListSelection() {
+  const current = els.lista.querySelector("[aria-current='true']");
+  const scroller = phoneLayout() ? document.querySelector(".dock-body") : els.lista;
+  if (!current || !scroller) return;
+  const frame = scroller.getBoundingClientRect();
+  const rect = current.getBoundingClientRect();
+  if (rect.top < frame.top) scroller.scrollTop -= frame.top - rect.top + 8;
+  else if (rect.bottom > frame.bottom) scroller.scrollTop += rect.bottom - frame.bottom + 8;
+}
+
+function bindSheet() {
+  const handle = document.getElementById("sheet-handle");
+  const dock = document.getElementById("dock");
+  const stage = document.getElementById("contenido");
+  if (!handle || !dock || !stage) return;
+  let drag = null;
+  handle.addEventListener("pointerdown", (event) => {
+    if (!phoneLayout() || event.button > 0) return;
+    drag = { y: event.clientY, h: dock.getBoundingClientRect().height, moved: false };
+    sheetDrag = true;
+    dock.classList.add("is-dragging");
+    handle.setPointerCapture(event.pointerId);
+  });
+  handle.addEventListener("pointermove", (event) => {
+    if (!drag) return;
+    const delta = drag.y - event.clientY;
+    if (Math.abs(delta) > 6) drag.moved = true;
+    const next = Math.min(stage.clientHeight - 8, Math.max(112, drag.h + delta));
+    document.documentElement.style.setProperty("--sheet", `${Math.round(next)}px`);
+  });
+  const finish = () => {
+    if (!drag) return;
+    const moved = drag.moved;
+    drag = null;
+    sheetDrag = false;
+    dock.classList.remove("is-dragging");
+    if (!phoneLayout()) return;
+    if (!moved) {
+      const order = ["peek", "mid", "full"];
+      const index = order.indexOf(document.body.dataset.sheet || "mid");
+      syncSheet(order[(index + 1) % order.length]);
+      mapApi?.invalidate();
+      return;
+    }
+    const height = dock.getBoundingClientRect().height;
+    const stageH = stage.clientHeight;
+    const stops = [
+      ["peek", Math.min(peekNatural(), Math.round(stageH * 0.5))],
+      ["mid", Math.round(stageH * (stageH < 500 ? 0.74 : 0.64))],
+      ["full", Math.max(160, stageH - 8)],
+    ];
+    let best = "mid";
+    let bestDist = Infinity;
+    for (const [name, value] of stops) {
+      const dist = Math.abs(value - height);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = name;
+      }
+    }
+    syncSheet(best);
+    mapApi?.invalidate();
+  };
+  handle.addEventListener("pointerup", finish);
+  handle.addEventListener("pointercancel", finish);
+}
+
+function bindKeyboard() {
+  const viewport = window.visualViewport;
+  if (!viewport) return;
+  const apply = () => {
+    const typing = ["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName);
+    const raw = Math.max(0, Math.round(window.innerHeight - viewport.height - viewport.offsetTop));
+    document.documentElement.style.setProperty("--keyboard", `${typing ? raw : 0}px`);
+    if (!sheetDrag) requestAnimationFrame(() => syncSheet());
+  };
+  viewport.addEventListener("resize", apply);
+  viewport.addEventListener("scroll", apply);
+  document.addEventListener("focusout", () => requestAnimationFrame(apply));
 }
 
 function bind() {
@@ -810,6 +947,9 @@ function bind() {
     state.query = els.search.value;
     clearTimeout(bind.searchTimer);
     bind.searchTimer = setTimeout(() => renderAll(), 80);
+  });
+  els.search.addEventListener("focus", () => {
+    if (phoneLayout() && document.body.dataset.sheet === "peek") syncSheet("mid");
   });
   els.zone.addEventListener("change", () => {
     state.zone = els.zone.value;
@@ -902,9 +1042,12 @@ function bind() {
   });
   window.addEventListener("resize", () => {
     syncTopSpace();
+    syncSheet();
     mapApi?.invalidate();
   });
   if (window.ResizeObserver) new ResizeObserver(syncTopSpace).observe(els.topbar);
+  bindSheet();
+  bindKeyboard();
 }
 
 function reveal() {

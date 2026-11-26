@@ -180,12 +180,12 @@ export function renderDrawer(station, ctx) {
         ${station.distance != null ? `<li>A ${esc(formatDistance(station.distance))}${ctx.pos?.label ? ` de ${esc(ctx.pos.label)}` : ""}</li>` : ""}
         <li>${esc(station.zoneLabel)}</li>
       </ul>
-      <div class="drawer-actions">
-        <a class="btn primary" href="${esc(ctx.maps)}" target="_blank" rel="noopener">Cómo llegar</a>
-        <button type="button" class="btn ${saved ? "is-on" : ""}" data-act="fav" data-id="${esc(station.id)}">${saved ? "Guardada" : "Guardar"}</button>
-        <button type="button" class="btn ${compared ? "is-on" : ""}" data-act="compare" data-id="${esc(station.id)}">${compared ? "En la comparación" : "Comparar"}</button>
-        <button type="button" class="btn" data-act="share" data-id="${esc(station.id)}">Compartir</button>
-      </div>
+    </div>
+    <div class="drawer-actions">
+      <a class="btn primary" href="${esc(ctx.maps)}" target="_blank" rel="noopener">Cómo llegar</a>
+      <button type="button" class="btn ${saved ? "is-on" : ""}" data-act="fav" data-id="${esc(station.id)}">${saved ? "Guardada" : "Guardar"}</button>
+      <button type="button" class="btn ${compared ? "is-on" : ""}" data-act="compare" data-id="${esc(station.id)}">${compared ? "En la comparación" : "Comparar"}</button>
+      <button type="button" class="btn" data-act="share" data-id="${esc(station.id)}">Compartir</button>
     </div>
   </div>`;
 }
